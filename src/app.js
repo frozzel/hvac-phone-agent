@@ -2,7 +2,7 @@ import express from 'express';
 import { retellRouter } from './retell.js';
 
 // `checkDatabase` resolves when the database is usable and rejects when it is not.
-// `retell` is optional: { db, ready, apiKey }.
+// `retell` is optional: { db, ready, apiKey, canTransfer, onCallSaved }.
 export function createApp({ checkDatabase, retell }) {
   const app = express();
   app.disable('x-powered-by');

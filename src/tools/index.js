@@ -1,6 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import { DateTime } from 'luxon';
 import { company } from '../company.js';
+import { isOfficeOpen } from '../schedule.js';
 import { InputError, oneOf, phone, text, zip } from './input.js';
 
 const DUPLICATE_KEY = 11000;
@@ -54,7 +55,8 @@ async function openSlots({ db, now, visitType, from = now, timeOfDay = 'any' }) 
 
 async function getOpenSlots({ db, now, args }) {
   const visitType = oneOf(args, 'visit_type', VISIT_TYPES);
-  const timeOfDay = oneOf(args, 'time_of_day', ['morning', 'afternoon', 'any'], 'any');
+  // The model sometimes sends "earliest" or a weekday here. Those mean no preference.
+  const timeOfDay = ['morning', 'afternoon'].includes(args.time_of_day) ? args.time_of_day : 'any';
   let from = now;
   if (args.earliest_date) {
     const day = DateTime.fromISO(text(args, 'earliest_date'), { zone: company.timeZone });
@@ -179,6 +181,22 @@ async function createTicket({ db, now, callId, args }) {
   return { status: 'saved', ticket_number: saved.ticketNumber };
 }
 
+// Decides whether a caller can be put through to a person right now.
+async function requestTransfer({ db, now, callId, call, canTransfer, args }) {
+  const urgent = oneOf(args, 'reason', ['person', 'urgent_repair']) === 'urgent_repair';
+  const takeMessage = (why) => ({ status: 'take_message', message: `${why} ${urgent ? 'Tell them it is marked urgent, then offer the earliest repair visit.' : 'Offer to take a message.'}` });
+
+  // The urgent message is saved before the transfer, in case nobody picks up.
+  if (urgent && !callId.startsWith('no-id-') && !(await db.collection('tickets').findOne({ callId, urgency: 'urgent' }))) {
+    return { status: 'save_ticket_first', message: 'Call create_ticket with urgency "urgent" first, then call this again.' };
+  }
+  // Retell can only transfer real phone calls, not browser test calls.
+  if (!canTransfer || (call?.call_type === 'web_call' && call.call_id !== 'playground')) return takeMessage('Say no one is free to pick up right now.');
+  // The technician on call can be reached at any hour. The office cannot.
+  if (!urgent && !isOfficeOpen({ company, now })) return takeMessage(`Say the office is closed and is open ${company.officeHours.spoken}.`);
+  return { status: 'transfer' };
+}
+
 export const tools = new Map([
   ['find_customer', findCustomer],
   ['check_service_area', checkServiceArea],
@@ -186,4 +204,5 @@ export const tools = new Map([
   ['review_visit', reviewVisit],
   ['book_visit', bookVisit],
   ['create_ticket', createTicket],
+  ['request_transfer', requestTransfer],
 ]);
