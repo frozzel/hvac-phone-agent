@@ -25,11 +25,12 @@ async function pickVoice(retell) {
 // Creates the agent the first time and updates the same one after that.
 export async function setupAgent({ retell, publicUrl, voiceId, model, saved }) {
   const flow = buildFlow({ publicUrl, model });
+  const webhook = { webhook_url: `${publicUrl}/retell/events`, webhook_events: ['call_ended', 'call_analyzed'] };
 
   if (saved) {
     await retell.conversationFlow.update(saved.flowId, flow);
     // The voice is left alone unless .env names one, so a choice made in the dashboard stays.
-    const agent = await retell.agent.update(saved.agentId, { ...settings, ...(voiceId && { voice_id: voiceId }) });
+    const agent = await retell.agent.update(saved.agentId, { ...settings, ...webhook, ...(voiceId && { voice_id: voiceId }) });
     return { created: false, flowId: saved.flowId, agentId: saved.agentId, voiceId: agent.voice_id, agentName };
   }
 
@@ -38,6 +39,7 @@ export async function setupAgent({ retell, publicUrl, voiceId, model, saved }) {
   try {
     const agent = await retell.agent.create({
       ...settings,
+      ...webhook,
       voice_id,
       response_engine: { type: 'conversation-flow', conversation_flow_id: flowId },
     });

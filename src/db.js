@@ -19,6 +19,7 @@ export async function ensureIndexes(db) {
   await db.collection('tickets').createIndex({ callId: 1 });
   await db.collection('tool_calls').createIndex({ callId: 1, startedAt: 1 });
   await db.collection('calls').createIndex({ callId: 1 }, { unique: true });
+  await db.collection('calls').createIndex({ traceStatus: 1, nextTryAt: 1 });
 }
 
 // Returns a function that connects and builds the indexes once, then does nothing.

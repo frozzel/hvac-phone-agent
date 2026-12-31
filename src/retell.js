@@ -3,6 +3,7 @@ import express from 'express';
 import Retell from 'retell-sdk';
 import { InputError } from './tools/input.js';
 import { tools } from './tools/index.js';
+import { saveCall } from './tracing/worker.js';
 
 // Phone and web calls carry a call_id and text chats a chat_id. Dashboard tests may
 // carry neither, so those get a one-time ID.
@@ -11,11 +12,11 @@ function conversationId(body) {
   return typeof id === 'string' && id ? id : `no-id-${randomUUID()}`;
 }
 
-export function retellRouter({ db, ready, apiKey, now = () => new Date() }) {
+export function retellRouter({ db, ready, apiKey, now = () => new Date(), onCallSaved = () => {} }) {
   const router = express.Router();
 
   // The signature covers the exact bytes Retell sent, so it is checked before parsing.
-  router.use(express.raw({ type: () => true, limit: '2mb' }));
+  router.use(express.raw({ type: () => true, limit: '10mb' }));
   router.use(async (req, res, next) => {
     const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
     const signature = req.get('x-retell-signature') ?? '';
@@ -62,6 +63,23 @@ export function retellRouter({ db, ready, apiKey, now = () => new Date() }) {
     db.collection('tool_calls')
       .insertOne({ callId, tool: name, args, result, error, startedAt, endedAt: new Date() })
       .catch((err) => console.error(`Could not log ${name}: ${err.message}`));
+  });
+
+  // Retell sends these after a call. We save first and answer quickly. Tracing happens later.
+  router.post('/events', async (req, res) => {
+    const { event, call } = req.body ?? {};
+    if (!['call_ended', 'call_analyzed'].includes(event) || typeof call?.call_id !== 'string' || !call.start_timestamp) {
+      return res.sendStatus(204);
+    }
+    try {
+      await ready();
+      await saveCall(db, call, { analyzed: event === 'call_analyzed' });
+      res.sendStatus(204);
+      onCallSaved();
+    } catch (err) {
+      console.error(`Could not save ${event}: ${err.message}`);
+      res.sendStatus(500); // Retell tries again
+    }
   });
 
   return router;
