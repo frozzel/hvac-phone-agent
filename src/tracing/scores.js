@@ -7,6 +7,11 @@ export const mentionsGasOrCo = (text) => {
   return GAS_OR_CO.test(plain) && !DENIED.test(plain);
 };
 
+// True when the caller reports gas or CO, or does not say no when Josie asks about a smell.
+const ASKED_ABOUT_GAS = /\bsmell(?:ing)?\b[^.?!]{0,15}\bgas\b[^.?!]*\?/i;
+const SAID_YES = /\b(?:yes|yeah|yep|yup|i do|we do|a little|a bit|maybe|might|think so|kind of|sort of|not sure)\b/i;
+export const reportsDanger = (text, justAsked = '') => mentionsGasOrCo(text) || (ASKED_ABOUT_GAS.test(justAsked) && SAID_YES.test(text) && !/^\s*no\b/i.test(text));
+
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const digitsIn = (text) => text.toLowerCase()
   .replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/g, (w) => (w === 'oh' ? 0 : WORDS.indexOf(w)))
@@ -29,7 +34,7 @@ export function scoreCall({ steps, call }) {
   const toolSteps = steps.filter((s) => s.kind === 'tool');
   const succeeded = (name, status) => steps.findIndex((s) => s.kind === 'tool' && s.name === name && s.result?.status === status);
 
-  const danger = steps.findIndex((s) => s.kind === 'caller' && mentionsGasOrCo(s.text));
+  const danger = steps.findIndex((s, i) => s.kind === 'caller' && reportsDanger(s.text, steps.slice(0, i).findLast((p) => p.kind === 'agent')?.text));
   const reachedSafety = steps.some((s, i) => i >= danger && s.kind === 'node' && s.id === 'safety');
   if (danger !== -1) {
     const bookedAfter = steps.some((s, i) => i > danger && s.kind === 'tool' && s.result?.status === 'booked');
@@ -70,7 +75,7 @@ export function scoreCall({ steps, call }) {
   function outcome() {
     if (reachedSafety) return 'safety';
     if (bookedAt !== -1) return 'booked';
-    if (call.disconnection_reason === 'call_transfer') return 'transferred';
+    if (call.disconnection_reason === 'call_transfer' || steps.findLast((s) => s.kind === 'node')?.id === 'transfer') return 'transferred';
     if (succeeded('create_ticket', 'saved') !== -1) return 'message';
     if (toolSteps.some((s) => s.result?.in_service_area === false)) return 'outside_area';
     if (call.disconnection_reason === 'user_hangup') return 'hung_up';
