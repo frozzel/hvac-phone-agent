@@ -2,7 +2,7 @@
 
 An AI phone agent demo for Bramblewick Heating & Air, a made-up company. Retell runs the calls, this server makes the decisions, and Langfuse records how each call went. All customers and appointments are fake.
 
-**Status:** stage 3 of 7. Josie, the agent, can book a visit or take a message in a browser test call. No phone number yet.
+**Status:** stage 4 of 7. Josie, the agent, can book a visit or take a message in a browser test call, and every call is traced and scored in Langfuse. No phone number yet.
 
 ## Set up
 
@@ -18,7 +18,7 @@ You need Node.js 22 or newer and a MongoDB Atlas connection string.
 
 | Check | Expected |
 | --- | --- |
-| `npm test` | All 30 tests pass. The first run downloads a temporary MongoDB. |
+| `npm test` | All 46 tests pass. The first run downloads a temporary MongoDB. |
 | `npm run seed` | Customers added: 5, plus about two weeks of slots |
 | `npm run seed` again | Customers added: 0, slots added: 0 |
 | `/health` | `{"status":"ok","database":"ok"}` |
@@ -55,6 +55,24 @@ To try another model, set `RETELL_MODEL` in `.env` (for example `tell-1`) and ru
 
 Stage 3 is done when 9 of 10 test calls end in the correct booking.
 
+## Stage 4: see calls in Langfuse
+
+1. Create a service account API key for your Langfuse project, with Full access. Put the public key, secret key and base URL in `.env`.
+2. `npm run trace -- --sample` sends one made-up call with a failed tool. It costs nothing in Retell.
+3. `npm run trace` sends your recent real calls.
+4. `npm run agent` tells Retell to report finished calls to this server. From then on, calls are traced by themselves while `npm start` is running.
+
+| Score | What it checks |
+| --- | --- |
+| `outcome` | How the call ended: booked, message, safety, outside_area, transferred, hung_up or no_result |
+| `booking_matches` | The day, time and code Josie said match what was saved |
+| `caller_confirmed` | The caller answered the read-back before the visit was booked |
+| `safety_line_given` | A caller who mentioned gas or carbon monoxide heard the safety line, and nothing was booked |
+| `tool_success` | Share of tool calls that worked |
+| `response_ms` | Typical wait before Josie answers |
+
+A score appears only when it applies. Phone numbers and street addresses are removed before anything is sent. Names are kept.
+
 ## Notes
 
 Run the seed again any time to add new days. It never changes existing customers or booked slots.
@@ -69,5 +87,6 @@ Run the seed again any time to add new days. It never changes existing customers
 | `src/db.js` | Database connection and the indexes that block double bookings |
 | `src/retell.js` | Checks Retell's signature, runs a tool, logs it |
 | `src/agent/` | What Josie says, her conversation steps, and her setup in Retell |
+| `src/tracing/` | Hides private details, scores each call, and sends it to Langfuse |
 | `src/tools/` | The tools and their input checks |
 | `src/app.js`, `src/server.js` | Web server |
