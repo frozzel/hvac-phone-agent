@@ -25,6 +25,12 @@ export function buildSlots({ company, technicians, now = new Date(), days = 14 }
   return slots;
 }
 
+export function isOfficeOpen({ company, now = new Date() }) {
+  const time = DateTime.fromJSDate(now, { zone: company.timeZone });
+  const { days, opens, closes } = company.officeHours;
+  return days.includes(time.weekday) && !company.holidays.includes(time.toISODate()) && time.hour >= opens && time.hour < closes;
+}
+
 function at(day, time) {
   const [hour, minute] = time.split(':').map(Number);
   return day.set({ hour, minute });

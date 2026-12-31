@@ -12,7 +12,7 @@ function conversationId(body) {
   return typeof id === 'string' && id ? id : `no-id-${randomUUID()}`;
 }
 
-export function retellRouter({ db, ready, apiKey, now = () => new Date(), onCallSaved = () => {} }) {
+export function retellRouter({ db, ready, apiKey, canTransfer = false, now = () => new Date(), onCallSaved = () => {} }) {
   const router = express.Router();
 
   // The signature covers the exact bytes Retell sent, so it is checked before parsing.
@@ -44,7 +44,7 @@ export function retellRouter({ db, ready, apiKey, now = () => new Date(), onCall
     let httpStatus = 200;
     try {
       await ready();
-      result = await tool({ db, callId, args, now: now() });
+      result = await tool({ db, callId, call: req.body?.call, canTransfer, args, now: now() });
     } catch (err) {
       error = err.message;
       if (err instanceof InputError) {

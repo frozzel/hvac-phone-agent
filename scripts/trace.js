@@ -1,6 +1,6 @@
 // Sends recent calls to Langfuse. Reads calls that already happened, so it starts no new ones.
 // Usage: npm run trace              calls not sent yet
-//        npm run trace -- --again   the last 10 calls, even if already sent
+//        npm run trace -- --again   also scores the last 10 calls again, with the current rules
 //        npm run trace -- --sample  one made-up call with a failed tool
 import { readFile } from 'node:fs/promises';
 import Retell from 'retell-sdk';
@@ -39,10 +39,13 @@ try {
     const recent = items.filter((c) => c.agent_id === agentId && c.call_status === 'ended').slice(0, 10);
     for (const { call_id } of recent) await saveCall(db, await retell.call.retrieve(call_id), { analyzed: true });
     if (process.argv.includes('--again')) {
-      await db.collection('calls').updateMany(
-        { callId: { $in: recent.map((c) => c.call_id) } },
-        { $set: { traceStatus: 'pending', tries: 0, nextTryAt: new Date() } },
-      );
+      const done = await db.collection('calls').find({ callId: { $in: recent.map((c) => c.call_id) }, traceStatus: 'sent' }).toArray();
+      for (const doc of done) {
+        const trace = buildTrace(doc.call, await db.collection('tool_calls').find({ callId: doc.callId }).toArray());
+        await sender.rescore(trace);
+        show(trace);
+      }
+      console.log(`\nScored ${done.length} call(s) again.`);
     }
     const sent = await sendPending({ db, sender });
     sent.forEach(show);

@@ -23,8 +23,8 @@ async function pickVoice(retell) {
 }
 
 // Creates the agent the first time and updates the same one after that.
-export async function setupAgent({ retell, publicUrl, voiceId, model, saved }) {
-  const flow = buildFlow({ publicUrl, model });
+export async function setupAgent({ retell, publicUrl, voiceId, model, transferTo, saved }) {
+  const flow = buildFlow({ publicUrl, model, transferTo });
   const webhook = { webhook_url: `${publicUrl}/retell/events`, webhook_events: ['call_ended', 'call_analyzed'] };
 
   if (saved) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { company, technicians } from '../src/company.js';
-import { buildSlots } from '../src/schedule.js';
+import { buildSlots, isOfficeOpen } from '../src/schedule.js';
 
 const build = (iso, days = 14) => buildSlots({ company, technicians, now: new Date(iso), days });
 
@@ -31,4 +31,13 @@ test('8 AM stays 8 AM local when the clocks change', () => {
 test('"tomorrow" is counted in Atlanta time, not UTC', () => {
   // 10 PM on Dec 30 in Atlanta is already Dec 31 in UTC.
   assert.match(build('2026-12-31T03:00:00Z')[0]._id, /20261231T0800$/);
+});
+
+test('the office is open in working hours only, Atlanta time', () => {
+  const open = (iso) => isOfficeOpen({ company, now: new Date(iso) });
+  assert.equal(open('2026-12-31T13:00:00Z'), true); // Thursday 8 AM
+  assert.equal(open('2026-12-31T12:59:00Z'), false); // 7:59 AM
+  assert.equal(open('2026-12-31T22:00:00Z'), false); // 5 PM
+  assert.equal(open('2027-01-01T15:00:00Z'), false); // holiday
+  assert.equal(open('2027-01-02T15:00:00Z'), false); // Saturday
 });

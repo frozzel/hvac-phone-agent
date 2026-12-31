@@ -4,6 +4,7 @@ export const company = {
   agentName: 'Josie',
   timeZone: 'America/New_York',
   serviceZips: ['30062', '30066', '30101', '30102', '30114', '30115', '30144', '30152', '30188', '30189'],
+  officeHours: { days: [1, 2, 3, 4, 5], opens: 8, closes: 17, spoken: 'Monday to Friday, 8 AM to 5 PM' },
   // Add each new year's dates here.
   holidays: ['2027-01-01', '2027-05-31', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-25'],
 };

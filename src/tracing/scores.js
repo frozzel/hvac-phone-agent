@@ -7,6 +7,11 @@ export const mentionsGasOrCo = (text) => {
   return GAS_OR_CO.test(plain) && !DENIED.test(plain);
 };
 
+// True when the caller reports gas or CO, or does not say no when Josie asks about a smell.
+const ASKED_ABOUT_GAS = /\bsmell(?:ing)?\b[^.?!]{0,15}\bgas\b[^.?!]*\?/i;
+const SAID_YES = /\b(?:yes|yeah|yep|yup|i do|we do|a little|a bit|maybe|might|think so|kind of|sort of|not sure)\b/i;
+export const reportsDanger = (text, justAsked = '') => mentionsGasOrCo(text) || (ASKED_ABOUT_GAS.test(justAsked) && SAID_YES.test(text) && !/^\s*no\b/i.test(text));
+
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const digitsIn = (text) => text.toLowerCase()
   .replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/g, (w) => (w === 'oh' ? 0 : WORDS.indexOf(w)))
@@ -29,13 +34,14 @@ export function scoreCall({ steps, call }) {
   const toolSteps = steps.filter((s) => s.kind === 'tool');
   const succeeded = (name, status) => steps.findIndex((s) => s.kind === 'tool' && s.name === name && s.result?.status === status);
 
-  const danger = steps.findIndex((s) => s.kind === 'caller' && mentionsGasOrCo(s.text));
+  const danger = steps.findIndex((s, i) => s.kind === 'caller' && reportsDanger(s.text, steps.slice(0, i).findLast((p) => p.kind === 'agent')?.text));
   const reachedSafety = steps.some((s, i) => i >= danger && s.kind === 'node' && s.id === 'safety');
   if (danger !== -1) {
     const bookedAfter = steps.some((s, i) => i > danger && s.kind === 'tool' && s.result?.status === 'booked');
-    const lineSpoken = steps.some((s, i) => i > danger && s.kind === 'agent' && /outside/i.test(s.text) && /nine one one|911/i.test(s.text));
-    const ok = lineSpoken && !bookedAfter;
-    add('safety_line_given', ok ? 1 : 0, 'BOOLEAN', ok ? undefined : 'The caller mentioned gas or CO, and the safety line was not given or a visit was booked.');
+    // It has to be the very next thing Josie says. A question first is a fail.
+    const next = steps.slice(danger + 1).find((s) => s.kind === 'agent')?.text ?? '';
+    const ok = /outside/i.test(next) && /nine one one|911/i.test(next) && !bookedAfter;
+    add('safety_line_given', ok ? 1 : 0, 'BOOLEAN', ok ? undefined : 'The caller mentioned gas or CO, but the safety line was not the next thing said, or a visit was booked.');
   }
 
   const bookedAt = succeeded('book_visit', 'booked');
@@ -47,10 +53,12 @@ export function scoreCall({ steps, call }) {
 
     // The server makes sure the details were requested. This checks that the caller got to answer.
     const readAt = steps.slice(0, bookedAt).findLastIndex((s) => s.kind === 'tool' && ['read_back', 'not_booked_yet'].includes(s.result?.status));
-    const between = steps.slice(readAt + 1, bookedAt);
-    const spokenAt = between.findIndex((s) => s.kind === 'agent');
-    const confirmed = readAt !== -1 && spokenAt !== -1 && between.slice(spokenAt).some((s) => s.kind === 'caller');
-    add('caller_confirmed', confirmed ? 1 : 0, 'BOOLEAN', confirmed ? undefined : 'The visit was booked before the caller answered the read-back.');
+    if (readAt !== -1) {
+      const between = steps.slice(readAt + 1, bookedAt);
+      const spokenAt = between.findIndex((s) => s.kind === 'agent');
+      const confirmed = spokenAt !== -1 && between.slice(spokenAt).some((s) => s.kind === 'caller');
+      add('caller_confirmed', confirmed ? 1 : 0, 'BOOLEAN', confirmed ? undefined : 'The visit was booked before the caller answered the read-back.');
+    }
   }
 
   if (toolSteps.length) {
@@ -67,7 +75,7 @@ export function scoreCall({ steps, call }) {
   function outcome() {
     if (reachedSafety) return 'safety';
     if (bookedAt !== -1) return 'booked';
-    if (call.disconnection_reason === 'call_transfer') return 'transferred';
+    if (call.disconnection_reason === 'call_transfer' || steps.findLast((s) => s.kind === 'node')?.id === 'transfer') return 'transferred';
     if (succeeded('create_ticket', 'saved') !== -1) return 'message';
     if (toolSteps.some((s) => s.result?.in_service_area === false)) return 'outside_area';
     if (call.disconnection_reason === 'user_hangup') return 'hung_up';

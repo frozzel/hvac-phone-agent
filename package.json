@@ -1,6 +1,6 @@
 {
   "name": "hvac-phone-agent",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "AI phone agent demo for a made-up HVAC company, built with Retell and Langfuse",
@@ -18,7 +18,8 @@
     "bookings": "node --env-file-if-exists=.env scripts/show-bookings.js",
     "simulate": "node --env-file-if-exists=.env scripts/simulate.js",
     "results": "node --env-file-if-exists=.env scripts/results.js",
-    "trace": "node --env-file-if-exists=.env scripts/trace.js"
+    "trace": "node --env-file-if-exists=.env scripts/trace.js",
+    "clear-tests": "node --env-file-if-exists=.env scripts/clear-tests.js"
   },
   "dependencies": {
     "@langfuse/client": "^6.3.0",

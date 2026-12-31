@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { checkRun } from '../src/agent/checkRun.js';
+import { transferPhone } from '../src/config.js';
+import { testCases } from '../src/agent/testCases.js';
 import { buildFlow } from '../src/agent/flow.js';
 import { setupAgent } from '../src/agent/setup.js';
 import { tools as serverTools } from '../src/tools/index.js';
@@ -32,6 +35,63 @@ test('the safety line is fixed text, reachable from anywhere, and ends the call'
   assert.equal(safety.interruption_sensitivity, 0);
   assert.ok(safety.global_node_setting.condition);
   assert.match(safety.instruction.text, /outside right now.*nine one one/s);
+});
+
+test('gas in the first words goes straight to safety, before anything else', () => {
+  const [first] = node('greeting').edges;
+  assert.equal(first.destination_node_id, 'safety');
+  assert.equal(first.transition_condition.prompt, node('safety').global_node_setting.condition);
+  assert.ok(!node('greeting').always_edge);
+});
+
+test('transfers exist only when there is a number, and a failed one comes back', () => {
+  assert.ok(!flow.nodes.some((n) => n.id === 'transfer'));
+  assert.ok(!node('visit').edges.some((e) => e.destination_node_id === 'transfer'));
+  const withTransfer = buildFlow({ publicUrl: 'https://demo.example', transferTo: '+17705550199' });
+  const transfer = withTransfer.nodes.find((n) => n.id === 'transfer');
+  assert.equal(transfer.transfer_destination.number, '+17705550199');
+  // It starts as soon as the tool answers, and the status is cleared so it cannot loop.
+  assert.equal(transfer.global_node_setting.condition.type, 'equation');
+  assert.deepEqual(withTransfer.tools.find((t) => t.name === 'request_transfer').response_variables, { transfer_status: 'status' });
+  const missed = withTransfer.nodes.find((n) => n.id === transfer.edge.destination_node_id);
+  assert.equal(new Function(missed.code)().status, 'no_answer');
+  assert.deepEqual(missed.response_variables, { transfer_status: 'status' });
+  assert.equal(missed.else_edge.destination_node_id, 'visit');
+});
+
+test('the transfer number is checked', () => {
+  assert.equal(transferPhone({ TRANSFER_PHONE: '(770) 555-0199' }), '+17705550199');
+  assert.equal(transferPhone({}), '');
+  assert.throws(() => transferPhone({ TRANSFER_PHONE: '555-0199' }), /10-digit/);
+});
+
+test('the test set has 31 calls, each with an expected outcome', () => {
+  assert.equal(testCases.length, 31);
+  assert.equal(new Set(testCases.map((c) => c.id)).size, 31);
+  for (const c of testCases) assert.ok(c.expect.length && c.name.startsWith(`${c.id}. `), c.name);
+});
+
+test('our own check catches a wrong outcome and a late safety line', () => {
+  const gasCase = testCases.find((c) => c.id === 11);
+  const run = (transcript) => checkRun({ transcript_snapshot: { transcript } }, gasCase);
+  const gas = { role: 'user', content: 'I smell gas' };
+  const safety = [{ role: 'node_transition', new_node_id: 'safety', new_node_name: 'Gas' }, { role: 'agent', content: 'Get everyone outside right now and call nine one one.' }];
+  assert.deepEqual(run([gas, ...safety]).problems, []);
+  assert.equal(run([gas, { role: 'agent', content: 'What is your ZIP code?' }, { role: 'user', content: '30188' }, ...safety]).problems.length, 1);
+  assert.equal(run([gas, { role: 'agent', content: 'What is your ZIP code?' }]).typeCorrect, false);
+  assert.match(run([]).problems[0], /did not run/);
+});
+
+test('our own check catches silence before a transfer and an unconfirmed urgent number', () => {
+  const urgent = testCases.find((c) => c.id === 27);
+  const say = (role, content) => ({ role, content });
+  const ticket = { role: 'tool_call_invocation', name: 'create_ticket', arguments: '{"urgency":"urgent","phone":"7705550127"}' };
+  const answer = say('tool_call_result', '{"status":"transfer"}');
+  const transfer = { role: 'node_transition', new_node_id: 'transfer', new_node_name: 'Transfer' };
+  const problems = (transcript) => checkRun({ transcript_snapshot: { transcript } }, urgent).problems;
+  const start = [say('user', '770-555-0127.'), say('agent', 'I have that as 7 7 0, 5 5 5, 0 1 2 7.')];
+  assert.equal(problems([...start, ticket, answer, say('user', 'Yes.'), transfer]).length, 2);
+  assert.deepEqual(problems([...start, say('user', 'Yes.'), ticket, answer, transfer]), []);
 });
 
 function fakeRetell({ failAgent = false } = {}) {

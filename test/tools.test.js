@@ -13,6 +13,7 @@ const now = new Date('2026-12-30T21:00:00Z');
 const KEY = 'test-key';
 let database, db, server, url, call;
 let ready = async () => {};
+let clock = now;
 
 const visit = (slot_id, extra = {}) => ({
   slot_id, name: 'Pat Doe', phone: '(770) 555-0150', street_address: '1 Demo Lane', zip: '30188', problem: 'No heat', ...extra,
@@ -29,7 +30,7 @@ before(async () => {
   db = database.db;
   const app = createApp({
     checkDatabase: async () => {},
-    retell: { db, ready: () => ready(), apiKey: KEY, now: () => now },
+    retell: { db, ready: () => ready(), apiKey: KEY, now: () => clock, canTransfer: true },
   });
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -243,4 +244,42 @@ test('a call with no analysis is traced after a few minutes anyway', async () =>
   await sendEvent('call_ended', sampleCall({ callId: 'event-3' }).call);
   const sent = await sendPending({ db, sender: { send: async () => 'trace-3' }, now: () => new Date(Date.now() + 6 * 60_000) });
   assert.equal(sent.length, 1);
+});
+
+const askTransfer = async (reason, callData) => {
+  const body = JSON.stringify({ name: 'request_transfer', call: callData, args: { reason } });
+  const res = await fetch(`${url}/retell/tools/request_transfer`, { method: 'POST', headers: { 'x-retell-signature': await Retell.sign(body, KEY) }, body });
+  return res.json();
+};
+
+test('a person can be reached in office hours, on a phone call only', async () => {
+  const phoneCall = { call_id: 'call_1', call_type: 'phone_call' };
+  assert.equal((await askTransfer('person', phoneCall)).status, 'transfer'); // Wednesday, 4 PM
+  assert.equal((await askTransfer('person', { call_id: 'call_2', call_type: 'web_call' })).status, 'take_message');
+  clock = new Date('2026-12-31T02:00:00Z'); // 9 PM
+  try {
+    const closed = await askTransfer('person', phoneCall);
+    assert.equal(closed.status, 'take_message');
+    assert.match(closed.message, /closed.*8 AM to 5 PM/);
+  } finally {
+    clock = now;
+  }
+});
+
+test('urgent callers reach the technician at any hour, but the message is saved first', async () => {
+  const phoneCall = { call_id: 'call_urgent', call_type: 'phone_call' };
+  clock = new Date('2026-12-31T07:00:00Z'); // 2 AM
+  try {
+    assert.equal((await askTransfer('urgent_repair', phoneCall)).status, 'save_ticket_first');
+    await call('create_ticket', { type: 'urgent_repair', urgency: 'urgent', name: 'Pat', phone: '7705550150', message: 'No heat, newborn' }, { callId: 'call_urgent' });
+    assert.equal((await askTransfer('urgent_repair', phoneCall)).status, 'transfer');
+  } finally {
+    clock = now;
+  }
+});
+
+test('an odd time of day counts as no preference', async () => {
+  const result = await call('get_open_slots', { visit_type: 'repair', time_of_day: 'earliest' });
+  assert.equal(result.status, 'ok');
+  assert.ok(result.slots.length);
 });

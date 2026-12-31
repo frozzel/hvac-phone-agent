@@ -27,7 +27,7 @@ const worker = sender && startWorker({ db, ready, sender });
 
 const app = createApp({
   checkDatabase,
-  retell: { db, ready, apiKey: config.retellApiKey, onCallSaved: () => worker?.wake() },
+  retell: { db, ready, apiKey: config.retellApiKey, canTransfer: config.canTransfer, onCallSaved: () => worker?.wake() },
 });
 const server = app.listen(config.port, (err) => {
   if (err) {

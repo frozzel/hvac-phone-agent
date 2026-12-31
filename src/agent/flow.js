@@ -9,6 +9,9 @@ const visitFields = {
   zip: string('5-digit ZIP code the caller gave'),
 };
 
+// The request_transfer tool sets this. Retell checks it as soon as the tool answers.
+const TRANSFER_STATUS = 'transfer_status';
+
 const toolSpecs = [
   {
     name: 'check_service_area',
@@ -56,10 +59,17 @@ const toolSpecs = [
     },
     required: ['type', 'urgency', 'name', 'phone', 'message'],
   },
+  {
+    name: 'request_transfer',
+    description: 'Finds out whether a person can take this call now. Call it when the caller asks for a person, or right after saving an urgent message.',
+    properties: { reason: string('Why they need a person', { enum: ['person', 'urgent_repair'] }) },
+    required: ['reason'],
+    saves: { [TRANSFER_STATUS]: 'status' },
+  },
 ];
 
 function buildTools(publicUrl) {
-  return toolSpecs.map(({ name, description, say, properties, required }) => ({
+  return toolSpecs.map(({ name, description, say, properties, required, saves }) => ({
     type: 'custom',
     tool_id: name,
     name,
@@ -72,14 +82,18 @@ function buildTools(publicUrl) {
     speak_after_execution: true,
     speak_during_execution: Boolean(say),
     ...(say && { execution_message_type: 'static_text', execution_message_description: say }),
+    ...(saves && { response_variables: saves }),
     parameters: { type: 'object', properties, required },
   }));
 }
 
+const DANGER = 'The caller says there may be a gas leak, a gas or rotten egg smell, a carbon monoxide alarm sounding, or that people feel sick from possible carbon monoxide. A hint or a "maybe" counts. Only having a gas furnace or other gas appliance does not count, even if it will not light, unless they also mention a smell, a leak, an alarm or feeling sick.';
+
 export const DEFAULT_MODEL = 'gpt-6-luna';
 
 // The conversation: greeting, then the visit, then goodbye. Safety can cut in anywhere.
-export function buildFlow({ publicUrl, model = DEFAULT_MODEL }) {
+// Without a transfer number there is no transfer step, and callers leave a message instead.
+export function buildFlow({ publicUrl, model = DEFAULT_MODEL, transferTo = '' }) {
   return {
     start_speaker: 'agent',
     start_node_id: 'greeting',
@@ -92,11 +106,20 @@ export function buildFlow({ publicUrl, model = DEFAULT_MODEL }) {
         name: 'Greeting',
         type: 'conversation',
         instruction: { type: 'static_text', text: greeting },
-        always_edge: {
-          id: 'greeting-to-visit',
-          destination_node_id: 'visit',
-          transition_condition: { type: 'prompt', prompt: 'Always' },
-        },
+        // Safety is listed here as well as being a global step. A caller's very first words
+        // may be "I smell gas", and they must not be asked anything before the safety line.
+        edges: [
+          {
+            id: 'greeting-to-safety',
+            destination_node_id: 'safety',
+            transition_condition: { type: 'prompt', prompt: DANGER },
+          },
+          {
+            id: 'greeting-to-visit',
+            destination_node_id: 'visit',
+            transition_condition: { type: 'prompt', prompt: 'The caller said anything else.' },
+          },
+        ],
         display_position: { x: 0, y: 0 },
       },
       {
@@ -130,10 +153,41 @@ export function buildFlow({ publicUrl, model = DEFAULT_MODEL }) {
         interruption_sensitivity: 0,
         instruction: { type: 'static_text', text: safetyLine },
         global_node_setting: {
-          condition: 'The caller says there may be a gas leak, a gas or rotten egg smell, a carbon monoxide alarm sounding, or that people feel sick from possible carbon monoxide.',
+          condition: DANGER,
         },
         display_position: { x: 500, y: 500 },
       },
+      ...(transferTo ? [{
+        id: 'transfer',
+        name: 'Transfer to a person',
+        type: 'transfer_call',
+        transfer_destination: { type: 'predefined', number: transferTo },
+        transfer_option: { type: 'cold_transfer', on_hold_music: 'ringtone', transfer_ring_duration_ms: 25_000 },
+        speak_during_execution: true,
+        instruction: { type: 'static_text', text: 'Please hold while I connect you.' },
+        // Normal steps change only after the caller speaks. A global step with an equation
+        // starts right after the tool answers, so the caller never waits in silence.
+        global_node_setting: {
+          condition: { type: 'equation', operator: '&&', equations: [{ left: `{{${TRANSFER_STATUS}}}`, operator: '==', right: 'transfer' }] },
+          cool_down: 3,
+        },
+        edge: {
+          id: 'transfer-failed',
+          destination_node_id: 'transfer-missed',
+          transition_condition: { type: 'prompt', prompt: 'Transfer failed' },
+        },
+        display_position: { x: 1000, y: 500 },
+      }, {
+        // Nobody picked up. Clearing the status keeps the call from dialing again.
+        id: 'transfer-missed',
+        name: 'Nobody answered',
+        type: 'code',
+        code: "return { status: 'no_answer' };",
+        wait_for_result: true,
+        response_variables: { [TRANSFER_STATUS]: 'status' },
+        else_edge: { id: 'missed-to-visit', destination_node_id: 'visit', transition_condition: { type: 'prompt', prompt: 'Else' } },
+        display_position: { x: 1000, y: 800 },
+      }] : []),
     ],
   };
 }
