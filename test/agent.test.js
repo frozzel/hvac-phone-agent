@@ -34,6 +34,13 @@ test('the safety line is fixed text, reachable from anywhere, and ends the call'
   assert.match(safety.instruction.text, /outside right now.*nine one one/s);
 });
 
+test('gas in the first words goes straight to safety, before anything else', () => {
+  const [first] = node('greeting').edges;
+  assert.equal(first.destination_node_id, 'safety');
+  assert.equal(first.transition_condition.prompt, node('safety').global_node_setting.condition);
+  assert.ok(!node('greeting').always_edge);
+});
+
 function fakeRetell({ failAgent = false } = {}) {
   const calls = [];
   const record = (name, result) => async (...args) => {

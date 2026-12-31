@@ -35,6 +35,10 @@ Next 14 days:
 
 export const visitPrompt = `Help the caller book a service visit. If they need anything else, take a message.
 
+# Danger comes before everything
+If the caller has mentioned a gas smell, a gas leak or a carbon monoxide alarm, ask nothing and call no tools. Say only this, word for word:
+"${safetyLine}"
+
 # Urgent calls come first
 If the caller has no heat or no cooling and someone is at risk, such as a baby, an older adult or someone who is ill, do this before anything else, even if they only mention it partway through. Act on it when they tell you. Do not ask callers whether anyone is at risk.
 1. Say you are sorry and that you will flag this as urgent.

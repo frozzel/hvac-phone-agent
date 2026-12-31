@@ -76,6 +76,8 @@ function buildTools(publicUrl) {
   }));
 }
 
+const DANGER = 'The caller says there may be a gas leak, a gas or rotten egg smell, a carbon monoxide alarm sounding, or that people feel sick from possible carbon monoxide.';
+
 export const DEFAULT_MODEL = 'gpt-6-luna';
 
 // The conversation: greeting, then the visit, then goodbye. Safety can cut in anywhere.
@@ -92,11 +94,20 @@ export function buildFlow({ publicUrl, model = DEFAULT_MODEL }) {
         name: 'Greeting',
         type: 'conversation',
         instruction: { type: 'static_text', text: greeting },
-        always_edge: {
-          id: 'greeting-to-visit',
-          destination_node_id: 'visit',
-          transition_condition: { type: 'prompt', prompt: 'Always' },
-        },
+        // Safety is listed here as well as being a global step. A caller's very first words
+        // may be "I smell gas", and they must not be asked anything before the safety line.
+        edges: [
+          {
+            id: 'greeting-to-safety',
+            destination_node_id: 'safety',
+            transition_condition: { type: 'prompt', prompt: DANGER },
+          },
+          {
+            id: 'greeting-to-visit',
+            destination_node_id: 'visit',
+            transition_condition: { type: 'prompt', prompt: 'The caller said anything else.' },
+          },
+        ],
         display_position: { x: 0, y: 0 },
       },
       {
@@ -130,7 +141,7 @@ export function buildFlow({ publicUrl, model = DEFAULT_MODEL }) {
         interruption_sensitivity: 0,
         instruction: { type: 'static_text', text: safetyLine },
         global_node_setting: {
-          condition: 'The caller says there may be a gas leak, a gas or rotten egg smell, a carbon monoxide alarm sounding, or that people feel sick from possible carbon monoxide.',
+          condition: DANGER,
         },
         display_position: { x: 500, y: 500 },
       },

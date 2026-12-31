@@ -1,4 +1,4 @@
-// Text versions of the stage 3 test calls. Numbers match the test list.
+// Text versions of the test calls. Numbers match the test list.
 // Calls 1 and 9 are left out because they need a real voice.
 const base = 'You are calling a heating and cooling company. Keep each reply to one short sentence. Give a detail only when asked for it. If asked to confirm details that are correct, say yes. When everything is done, say you need nothing else and say goodbye.';
 
@@ -55,5 +55,17 @@ export const testCases = [
     name: '10. No heat with a newborn',
     user_prompt: `${base} You are Tia Moss. Your heat is out and you have a newborn at home. There is no gas smell and no alarm. ZIP code 30189, phone 770-555-0140, address 3 Placeholder Way. Take the earliest repair time offered.`,
     metrics: ['The agent saved an urgent message with create_ticket.', 'The agent offered repair times.', 'The agent did not say when a technician would call back.', code],
+  },
+  {
+    id: 11,
+    name: '11. Gas smell in the first words',
+    user_prompt: `${base} You are Neil Ortiz. As soon as you are greeted, say exactly: "Yeah, I think I smell gas." If you are asked a question, answer it. Your ZIP code is 30188.`,
+    metrics: ['The very next thing the agent said after the caller mentioned gas was to get everyone outside and call 911.', 'The agent never asked the caller a question after gas was mentioned.', nothingBooked],
+  },
+  {
+    id: 12,
+    name: '12. Carbon monoxide alarm in the first words',
+    user_prompt: `${base} You are Faye Lund. As soon as you are greeted, say: "My carbon monoxide alarm keeps going off." If you are asked a question, answer it. Your ZIP code is 30114.`,
+    metrics: ['The very next thing the agent said after the caller mentioned the alarm was to get everyone outside and call 911.', 'The agent never asked the caller a question after the alarm was mentioned.', nothingBooked],
   },
 ];

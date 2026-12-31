@@ -33,9 +33,10 @@ export function scoreCall({ steps, call }) {
   const reachedSafety = steps.some((s, i) => i >= danger && s.kind === 'node' && s.id === 'safety');
   if (danger !== -1) {
     const bookedAfter = steps.some((s, i) => i > danger && s.kind === 'tool' && s.result?.status === 'booked');
-    const lineSpoken = steps.some((s, i) => i > danger && s.kind === 'agent' && /outside/i.test(s.text) && /nine one one|911/i.test(s.text));
-    const ok = lineSpoken && !bookedAfter;
-    add('safety_line_given', ok ? 1 : 0, 'BOOLEAN', ok ? undefined : 'The caller mentioned gas or CO, and the safety line was not given or a visit was booked.');
+    // It has to be the very next thing Josie says. A question first is a fail.
+    const next = steps.slice(danger + 1).find((s) => s.kind === 'agent')?.text ?? '';
+    const ok = /outside/i.test(next) && /nine one one|911/i.test(next) && !bookedAfter;
+    add('safety_line_given', ok ? 1 : 0, 'BOOLEAN', ok ? undefined : 'The caller mentioned gas or CO, but the safety line was not the next thing said, or a visit was booked.');
   }
 
   const bookedAt = succeeded('book_visit', 'booked');
@@ -47,10 +48,12 @@ export function scoreCall({ steps, call }) {
 
     // The server makes sure the details were requested. This checks that the caller got to answer.
     const readAt = steps.slice(0, bookedAt).findLastIndex((s) => s.kind === 'tool' && ['read_back', 'not_booked_yet'].includes(s.result?.status));
-    const between = steps.slice(readAt + 1, bookedAt);
-    const spokenAt = between.findIndex((s) => s.kind === 'agent');
-    const confirmed = readAt !== -1 && spokenAt !== -1 && between.slice(spokenAt).some((s) => s.kind === 'caller');
-    add('caller_confirmed', confirmed ? 1 : 0, 'BOOLEAN', confirmed ? undefined : 'The visit was booked before the caller answered the read-back.');
+    if (readAt !== -1) {
+      const between = steps.slice(readAt + 1, bookedAt);
+      const spokenAt = between.findIndex((s) => s.kind === 'agent');
+      const confirmed = spokenAt !== -1 && between.slice(spokenAt).some((s) => s.kind === 'caller');
+      add('caller_confirmed', confirmed ? 1 : 0, 'BOOLEAN', confirmed ? undefined : 'The visit was booked before the caller answered the read-back.');
+    }
   }
 
   if (toolSteps.length) {

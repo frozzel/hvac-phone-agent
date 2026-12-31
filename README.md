@@ -18,7 +18,7 @@ You need Node.js 22 or newer and a MongoDB Atlas connection string.
 
 | Check | Expected |
 | --- | --- |
-| `npm test` | All 46 tests pass. The first run downloads a temporary MongoDB. |
+| `npm test` | All 47 tests pass. The first run downloads a temporary MongoDB. |
 | `npm run seed` | Customers added: 5, plus about two weeks of slots |
 | `npm run seed` again | Customers added: 0, slots added: 0 |
 | `/health` | `{"status":"ok","database":"ok"}` |
@@ -47,7 +47,7 @@ Retell calls these at `POST /retell/tools/<name>`. Any request without a valid R
 5. Open the Retell dashboard, choose Josie under Agents, and start a test call.
 6. Run `npm run bookings` to compare what was saved with what you said.
 
-Text tests cost much less than voice calls. `npm run simulate` runs eight of them, with an AI as the caller. `npm run simulate -- 4 7` runs only tests 4 and 7. Conversations are saved in `test-results`. `npm run results` fetches recent ones again for free. The tests use the real tools, so they make real entries in the demo database.
+Text tests cost much less than voice calls. `npm run simulate` runs ten of them, with an AI as the caller. `npm run simulate -- 4 7` runs only tests 4 and 7. Conversations are saved in `test-results`. `npm run results` fetches recent ones again for free. The tests use the real tools, so they make real entries in the demo database.
 
 Change what Josie says in `src/agent/prompt.js`, then run `npm run agent` again. Changes made to the conversation in the dashboard are overwritten. A voice chosen there is kept.
 
@@ -67,7 +67,7 @@ Stage 3 is done when 9 of 10 test calls end in the correct booking.
 | `outcome` | How the call ended: booked, message, safety, outside_area, transferred, hung_up or no_result |
 | `booking_matches` | The day, time and code Josie said match what was saved |
 | `caller_confirmed` | The caller answered the read-back before the visit was booked |
-| `safety_line_given` | A caller who mentioned gas or carbon monoxide heard the safety line, and nothing was booked |
+| `safety_line_given` | A caller who mentioned gas or carbon monoxide heard the safety line right away, and nothing was booked |
 | `tool_success` | Share of tool calls that worked |
 | `response_ms` | Typical wait before Josie answers |
 

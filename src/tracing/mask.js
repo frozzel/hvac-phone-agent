@@ -1,5 +1,5 @@
 // Removes phone numbers and street addresses before anything goes to Langfuse.
-const DIGIT = '(?:\\d|zero|oh|one|two|three|four|five|six|seven|eight|nine)';
+const DIGIT = '(?:\\d|(?<![a-z])(?:zero|oh|one|two|three|four|five|six|seven|eight|nine))';
 // Seven or more digits in a row, written or spoken: "770-555-0144", "seven seven zero, five five..."
 // Confirmation codes (6 digits) and ZIP codes (5) are left readable.
 const PHONE = new RegExp(`\\+?\\(?(?:${DIGIT}[\\s,.()-]*){6,}${DIGIT}(?![a-z0-9])`, 'gi');
