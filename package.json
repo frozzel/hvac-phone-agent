@@ -1,6 +1,6 @@
 {
   "name": "hvac-phone-agent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "AI phone agent demo for a made-up HVAC company, built with Retell and Langfuse",
@@ -12,14 +12,19 @@
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
     "test": "node --test test/*.test.js",
-    "test:unit": "node --test test/schedule.test.js test/health.test.js",
+    "test:unit": "node --test test/schedule.test.js test/health.test.js test/agent.test.js test/tracing.test.js",
     "check": "node --env-file-if-exists=.env scripts/check-stage2.js",
     "agent": "node --env-file-if-exists=.env scripts/setup-agent.js",
     "bookings": "node --env-file-if-exists=.env scripts/show-bookings.js",
     "simulate": "node --env-file-if-exists=.env scripts/simulate.js",
-    "results": "node --env-file-if-exists=.env scripts/results.js"
+    "results": "node --env-file-if-exists=.env scripts/results.js",
+    "trace": "node --env-file-if-exists=.env scripts/trace.js"
   },
   "dependencies": {
+    "@langfuse/client": "^6.3.0",
+    "@langfuse/otel": "^6.3.0",
+    "@langfuse/tracing": "^6.3.0",
+    "@opentelemetry/sdk-trace-node": "^2.12.2",
     "express": "^5.3.0",
     "luxon": "^3.7.2",
     "mongodb": "^8.0.0",
