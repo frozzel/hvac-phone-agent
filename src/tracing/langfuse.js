@@ -5,7 +5,8 @@ import { createTraceId, propagateAttributes, startObservation } from '@langfuse/
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 
 // Sends finished traces to Langfuse, one at a time. Every ID is worked out from the
-// call ID, so sending the same call again replaces it instead of adding a copy.
+// call ID. Langfuse lists steps again if they are sent again, so a call that was
+// already sent only gets new scores.
 export function createLangfuseSender({ publicKey, secretKey, baseUrl }) {
   const ids = { traceId: '', next: 0 };
   const processor = new LangfuseSpanProcessor({ publicKey, secretKey, baseUrl, mediaUploadEnabled: false });
@@ -35,24 +36,31 @@ export function createLangfuseSender({ publicKey, secretKey, baseUrl }) {
       root.end(new Date(trace.end));
     });
     await processor.forceFlush();
+    return sendScores(trace);
+  }
 
+  // Scores with the same ID replace the old ones.
+  async function sendScores(trace) {
+    const traceId = await createTraceId(trace.callId);
     const reply = await client.api.scores.create(trace.scores.map((score) => ({
       ...score,
-      id: `${ids.traceId}-${score.name}`,
-      traceId: ids.traceId,
+      id: `${traceId}-${score.name}`,
+      traceId,
       timestamp: new Date(trace.end).toISOString(),
     })));
     if (reply?.rejected) throw new Error(`Langfuse rejected ${reply.rejected} score(s): ${reply.errors.map((e) => e.message).join('; ')}`);
-    return ids.traceId;
+    return traceId;
   }
 
   let queue = Promise.resolve();
+  const inTurn = (job) => {
+    const result = queue.then(job);
+    queue = result.catch(() => {});
+    return result;
+  };
   return {
-    send(trace) {
-      const result = queue.then(() => sendOne(trace));
-      queue = result.catch(() => {});
-      return result;
-    },
+    send: (trace) => inTurn(() => sendOne(trace)),
+    rescore: (trace) => inTurn(() => sendScores(trace)),
     async close() {
       await queue;
       await provider.shutdown().catch(() => {});

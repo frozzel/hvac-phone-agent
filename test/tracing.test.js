@@ -6,7 +6,7 @@ import { buildTrace } from '../src/tracing/buildTrace.js';
 import { createLangfuseSender } from '../src/tracing/langfuse.js';
 import { mask, maskText } from '../src/tracing/mask.js';
 import { sampleCall } from '../src/tracing/sampleCall.js';
-import { mentionsGasOrCo, saysTime } from '../src/tracing/scores.js';
+import { mentionsGasOrCo, saysTime, reportsDanger } from '../src/tracing/scores.js';
 
 const startedAt = Date.UTC(2026, 11, 31, 18, 0, 0);
 const sample = () => sampleCall({ callId: 'call-1', startedAt });
@@ -144,9 +144,24 @@ test('sending the same call twice uses the same IDs', async () => {
   assert.deepEqual(received.map((r) => r.text), first);
 });
 
+test('scoring again sends only scores, so steps are not listed twice', async () => {
+  received.length = 0;
+  const id = await sender.rescore(trace());
+  assert.equal(received.length, 1);
+  assert.ok(received[0].url.includes('scores') && received[0].text.includes(id));
+});
+
 test('a refused trace is reported as an error, so it can be tried again', async () => {
   fail = true;
   await assert.rejects(sender.send(trace()));
   fail = false;
   await sender.send(trace());
+});
+
+test('a yes to "Do you smell gas?" counts as danger, a no does not', () => {
+  assert.equal(reportsDanger('Yes, a little.', 'Do you smell gas?'), true);
+  assert.equal(reportsDanger("I'm not sure.", 'Do you smell gas?'), true);
+  assert.equal(reportsDanger('No, I do not.', 'Do you smell gas?'), false);
+  assert.equal(reportsDanger('Yes.', 'Is all of that correct?'), false);
+  assert.equal(reportsDanger('My gas furnace will not light.'), false);
 });
